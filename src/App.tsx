@@ -1,13 +1,64 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { MapContainer, TileLayer, GeoJSON, useMap } from 'react-leaflet';
 import type { Layer, PathOptions } from 'leaflet';
-import { Search, MapPin, Layers, Building2, Users, House, Ruler, Info, X, ChevronRight, Download, FileText, ExternalLink } from 'lucide-react';
+import { Search, MapPin, Layers, Building2, Users, House, Ruler, Info, X, ChevronRight, Download, FileText } from 'lucide-react';
 import wardsData from './data/wards.json';
 import type { Ward } from './types';
 
 const wards = wardsData as Ward[];
 const corpOptions = ['All corporations', 'Central', 'East', 'North', 'South', 'West'];
+
 const palette: Record<string, string> = { Central:'#0e9f8a', East:'#2d78cc', North:'#9b59b6', South:'#d97736', West:'#597a4a' };
+
+type GeoFeature = { type: string; properties?: Record<string, any>; geometry?: any };
+const readProp = (p: Record<string, any>, keys: string[]) => {
+  for (const key of keys) if (p[key] !== undefined && p[key] !== null && p[key] !== '') return p[key];
+  return undefined;
+};
+const corporationFromGeo = (p: Record<string, any>) => String(readProp(p, ['Corporation','corporation','city_corporation','corp','CORPORATION']) ?? '');
+const numberFromGeo = (p: Record<string, any>) => Number(readProp(p, ['ward_no','wardNumber','ward','WARD_NO','Ward_No','ward_id']));
+const nameFromGeo = (p: Record<string, any>) => String(readProp(p, ['ward_name','wardName','name','WARD_NAME','Ward_Name']) ?? '');
+const matchGeoWard = (feature: GeoFeature) => {
+  const p = feature.properties ?? {};
+  const num = numberFromGeo(p);
+  const corp = corporationFromGeo(p).toLowerCase();
+  const name = nameFromGeo(p).toLowerCase();
+  return wards.find(w => w.wardNumber === num && (corp.includes(w.corporation.toLowerCase()) || corp === w.corporation.toLowerCase()))
+    ?? wards.find(w => w.wardNumber === num && w.wardName.toLowerCase() === name)
+    ?? wards.find(w => w.wardName.toLowerCase() === name);
+};
+const numeric = (value: unknown) => {
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
+};
+const formatNumber = (value: unknown) => {
+  const n = numeric(value);
+  return n === null ? 'Not available' : Math.round(n).toLocaleString('en-IN');
+};
+// Approximate polygon area using spherical coordinates; GeoJSON coordinates are [longitude, latitude].
+const ringAreaKm2 = (ring: number[][]) => {
+  if (!ring || ring.length < 3) return 0;
+  const radius = 6371.0088;
+  let sum = 0;
+  for (let i = 0; i < ring.length; i++) {
+    const [lon1, lat1] = ring[i];
+    const [lon2, lat2] = ring[(i + 1) % ring.length];
+    sum += (lon2 - lon1) * Math.PI / 180 * (2 + Math.sin(lat1 * Math.PI / 180) + Math.sin(lat2 * Math.PI / 180));
+  }
+  return Math.abs(sum * radius * radius / 2);
+};
+const featureAreaKm2 = (geometry: any) => {
+  if (!geometry) return null;
+  let area = 0;
+  if (geometry.type === 'Polygon') {
+    const rings = geometry.coordinates ?? [];
+    area = ringAreaKm2(rings[0] ?? []) - rings.slice(1).reduce((s: number, r: number[][]) => s + ringAreaKm2(r), 0);
+  } else if (geometry.type === 'MultiPolygon') {
+    area = (geometry.coordinates ?? []).reduce((s: number, polygon: number[][][]) =>
+      s + ringAreaKm2(polygon[0] ?? []) - polygon.slice(1).reduce((h: number, r: number[][]) => h + ringAreaKm2(r), 0), 0);
+  }
+  return Number.isFinite(area) && area > 0 ? area : null;
+};
 
 function MapFocus({ selected }: { selected: Ward | null }) {
   const map = useMap();
@@ -32,29 +83,35 @@ function App() {
   const filtered = useMemo(() => wards.filter(w => (corp === 'All corporations' || w.corporation === corp) &&
     `${w.wardNumber} ${w.wardName} ${w.corporation} ${w.reservation}`.toLowerCase().includes(query.toLowerCase())), [corp, query]);
 
-  const onEachFeature = (feature: any, layer: Layer) => {
-    const p = feature.properties ?? {};
-    const num = Number(p.ward_no ?? p.wardNumber ?? p.ward ?? p.WARD_NO ?? p.Ward_No ?? p.ward_id);
-    const name = String(p.ward_name ?? p.wardName ?? p.name ?? p.WARD_NAME ?? p.Ward_Name ?? '');
-    const c = String(p.corporation ?? p.city_corporation ?? p.corp ?? p.CORPORATION ?? '');
-    const ward = wards.find(w => w.wardNumber === num && (c.toLowerCase().includes(w.corporation.toLowerCase()) || c === '' || c === w.corporation))
-      ?? wards.find(w => w.wardNumber === num && w.wardName.toLowerCase() === name.toLowerCase());
+  const onEachFeature = (feature: GeoFeature, layer: Layer) => {
+    const ward = matchGeoWard(feature);
     if (ward) {
       layer.bindTooltip(`${ward.wardNumber} · ${ward.wardName}`, { sticky:true });
       layer.on('click', () => setSelected(ward));
+    } else {
+      const p = feature.properties ?? {};
+      layer.bindTooltip(`${numberFromGeo(p)} · ${nameFromGeo(p)}`, { sticky:true });
     }
   };
-  const styleFeature = (feature: any): PathOptions => {
-    const p = feature?.properties ?? {};
-    const num = Number(p.ward_no ?? p.wardNumber ?? p.ward ?? p.WARD_NO ?? p.Ward_No ?? p.ward_id);
-    const name = String(p.ward_name ?? p.wardName ?? p.name ?? p.WARD_NAME ?? p.Ward_Name ?? '').toLowerCase();
-    const c = String(p.corporation ?? p.city_corporation ?? p.corp ?? p.CORPORATION ?? '').toLowerCase();
-    const w = wards.find(x => x.wardNumber === num && (c.includes(x.corporation.toLowerCase()) || !c)) ?? wards.find(x => x.wardName.toLowerCase() === name);
-    const fill = w ? palette[w.corporation] : '#7b9a92';
-    const isSelected = selected && w?.id === selected.id;
+  const styleFeature = (feature: GeoFeature): PathOptions => {
+    const ward = matchGeoWard(feature);
+    const fill = ward ? palette[ward.corporation] : '#7b9a92';
+    const isSelected = selected && ward?.id === selected.id;
     return { color:isSelected?'#102b28':'#ffffff', weight:isSelected?3:1.2, opacity:1, fillColor:fill, fillOpacity:isSelected ? .85 : .44 };
   };
 
+  const selectedFeature = selected && geo?.features?.find((f: GeoFeature) => matchGeoWard(f)?.id === selected.id);
+  const geoProps: Record<string, any> = selectedFeature?.properties ?? {};
+  const profilePopulation = numeric(readProp(geoProps, ['TOT_P','population','Population'])) ?? selected?.population2011;
+  const malePopulation = numeric(readProp(geoProps, ['TOT_M']));
+  const femalePopulation = numeric(readProp(geoProps, ['TOT_F']));
+  const scPopulation = numeric(readProp(geoProps, ['SC_P']));
+  const stPopulation = numeric(readProp(geoProps, ['ST_P']));
+  const profileAssembly = String(readProp(geoProps, ['Assembly','ac','assemblyConstituency']) ?? selected?.assemblyConstituency ?? '');
+  const profileZone = String(readProp(geoProps, ['zone_name','zone']) ?? '');
+  const profileRO = String(readProp(geoProps, ['RO_Division','RO_Name']) ?? '');
+  const profileARO = String(readProp(geoProps, ['ARO_ Sub Division','ARO_Sub_Division','ARO_Name']) ?? '');
+  const profileArea = selectedFeature ? featureAreaKm2(selectedFeature.geometry) : selected?.areaSqKm;
   const selectWard = (ward: Ward) => { setSelected(ward); setCorp(ward.corporation); };
   const downloadJson = () => {
     const blob = new Blob([JSON.stringify(wards, null, 2)], { type:'application/json' });
@@ -88,7 +145,7 @@ function App() {
         </div>
         <div className="map-caption"><span><MapPin size={14}/> Bengaluru, Karnataka</span><span><FileText size={14}/> GBA Gazette notifications · 07 March 2026</span></div>
       </section>
-      {selected && <aside className="detail-panel"><button className="close-detail" onClick={()=>setSelected(null)}><X size={17}/></button><div className="detail-kicker">WARD PROFILE</div><div className="detail-title"><span className="detail-number" style={{background:palette[selected.corporation]}}>{selected.wardNumber}</span><div><h2>{selected.wardName}</h2><p>{selected.corporationName}</p></div></div><div className="detail-tag">{selected.reservation}{selected.womenReserved?' · Women':''}</div><div className="metrics"><div><Users size={17}/><small>Population</small><strong>{selected.population2011?.toLocaleString('en-IN') ?? 'Not available'}</strong></div><div><House size={17}/><small>Households / houses</small><strong>{selected.households ?? selected.houses ?? 'Not available'}</strong></div><div><Ruler size={17}/><small>Ward area</small><strong>{selected.areaSqKm ? `${selected.areaSqKm} km²` : 'Not available'}</strong></div><div><Building2 size={17}/><small>Assembly constituency</small><strong>{selected.assemblyConstituency ?? 'Not included in this PDF'}</strong></div></div><div className="detail-section"><h3>Area details</h3><p>{selected.localities.length ? selected.localities.join(', ') : 'Locality / boundary description can be added from the ward delimitation annexure or GIS dataset.'}</p></div><div className="source-card"><FileText size={16}/><div><strong>Official Gazette source</strong><small>{selected.dataSource}</small></div></div><div className="data-warning"><Info size={15}/><p>Population figures in the Gazette are based on Census 2011 for delimitation; this reservation notification does not publish ward-wise house counts. Missing figures are left blank rather than estimated.</p></div></aside>}
+      {selected && <aside className="detail-panel"><button className="close-detail" onClick={()=>setSelected(null)}><X size={17}/></button><div className="detail-kicker">WARD PROFILE</div><div className="detail-title"><span className="detail-number" style={{background:palette[selected.corporation]}}>{selected.wardNumber}</span><div><h2>{selected.wardName}</h2><p>{selected.corporationName}</p></div></div><div className="detail-tag">{selected.reservation}{selected.womenReserved?' · Women':''}</div><div className="metrics"><div><Users size={17}/><small>Population</small><strong>{formatNumber(profilePopulation)}</strong></div><div><House size={17}/><small>Households / houses</small><strong>{selected.households ?? selected.houses ?? 'Not available'}</strong></div><div><Ruler size={17}/><small>Ward area</small><strong>{profileArea ? `${profileArea.toFixed(2)} km² (GIS estimate)` : 'Not available'}</strong></div><div><Building2 size={17}/><small>Assembly constituency</small><strong>{profileAssembly || 'Not available'}</strong></div></div><div className="detail-section"><h3>Population breakdown · Census 2011</h3><p>Male: {formatNumber(malePopulation)} · Female: {formatNumber(femalePopulation)}<br/>SC: {formatNumber(scPopulation)} · ST: {formatNumber(stPopulation)}</p></div><div className="detail-section"><h3>Administrative area</h3><p>{[profileZone, profileRO, profileARO].filter(Boolean).join(' · ') || 'Administrative mapping not available'}</p></div><div className="detail-section"><h3>Area details</h3><p>{selected.localities.length ? selected.localities.join(', ') : 'Locality / boundary description can be added from the ward delimitation annexure or GIS dataset.'}</p></div><div className="source-card"><FileText size={16}/><div><strong>Official Gazette source</strong><small>{selected.dataSource}</small></div></div><div className="data-warning"><Info size={15}/><p>Population and constituency details are read from the bundled ward GeoJSON (Census 2011 demographic fields). Area is calculated from the ward polygon and is approximate. Household and house counts are not present in the source dataset, so they are not estimated.</p></div></aside>}
     </main>
     <footer><span>Raithana Kanasu · Personal project</span><span>Built with React · Vite · Leaflet</span><span>Source: Karnataka Gazette · UDD 16–20 BBS 2026 · OpenCity / bharatlas boundary reference</span></footer>
   </div>;
