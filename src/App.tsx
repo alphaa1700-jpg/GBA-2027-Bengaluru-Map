@@ -63,7 +63,7 @@ function App() {
 
   return <div className="app-shell">
     <header className="topbar">
-      <div className="brand"><div className="brand-mark"><Layers size={20}/></div><div><strong>Bengaluru Ward Explorer</strong><span>Greater Bengaluru Authority · Gazette data</span></div></div>
+      <div className="brand"><div className="brand-mark"><Layers size={20}/></div><div><strong>Bengaluru Ward Explorer</strong><span>Raithana Kanasu · Greater Bengaluru Authority</span></div></div>
       <div className="header-meta"><span className="live-dot"/>Local data · No runtime database <button className="download-btn" onClick={downloadJson}><Download size={15}/> Export data</button></div>
     </header>
     <main className="layout">
@@ -90,7 +90,7 @@ function App() {
       </section>
       {selected && <aside className="detail-panel"><button className="close-detail" onClick={()=>setSelected(null)}><X size={17}/></button><div className="detail-kicker">WARD PROFILE</div><div className="detail-title"><span className="detail-number" style={{background:palette[selected.corporation]}}>{selected.wardNumber}</span><div><h2>{selected.wardName}</h2><p>{selected.corporationName}</p></div></div><div className="detail-tag">{selected.reservation}{selected.womenReserved?' · Women':''}</div><div className="metrics"><div><Users size={17}/><small>Population</small><strong>{selected.population2011?.toLocaleString('en-IN') ?? 'Not available'}</strong></div><div><House size={17}/><small>Households / houses</small><strong>{selected.households ?? selected.houses ?? 'Not available'}</strong></div><div><Ruler size={17}/><small>Ward area</small><strong>{selected.areaSqKm ? `${selected.areaSqKm} km²` : 'Not available'}</strong></div><div><Building2 size={17}/><small>Assembly constituency</small><strong>{selected.assemblyConstituency ?? 'Not included in this PDF'}</strong></div></div><div className="detail-section"><h3>Area details</h3><p>{selected.localities.length ? selected.localities.join(', ') : 'Locality / boundary description can be added from the ward delimitation annexure or GIS dataset.'}</p></div><div className="source-card"><FileText size={16}/><div><strong>Official Gazette source</strong><small>{selected.dataSource}</small></div></div><div className="data-warning"><Info size={15}/><p>Population figures in the Gazette are based on Census 2011 for delimitation; this reservation notification does not publish ward-wise house counts. Missing figures are left blank rather than estimated.</p></div></aside>}
     </main>
-    <footer><span>Built with React · Vite · Leaflet</span><span>Source: Karnataka Gazette · UDD 16–20 BBS 2026 · OpenCity / bharatlas boundary reference</span></footer>
+    <footer><span>Raithana Kanasu · Personal project</span><span>Built with React · Vite · Leaflet</span><span>Source: Karnataka Gazette · UDD 16–20 BBS 2026 · OpenCity / bharatlas boundary reference</span></footer>
   </div>;
 }
 

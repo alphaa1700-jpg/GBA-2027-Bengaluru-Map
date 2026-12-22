@@ -1,6 +1,6 @@
-# Bengaluru Ward Explorer
+# Bengaluru Ward Explorer — Raithana Kanasu
 
-A lightweight React + Vite + TypeScript + Leaflet website for browsing Greater Bengaluru Authority's 369 wards. Ward directory, ward names, corporation grouping, reservation, and Gazette source metadata are bundled locally in `src/data/wards.json`; the app does not query a ward database/API at runtime.
+**Company / personal project:** Raithana Kanasu  \n\nA lightweight React + Vite + TypeScript + Leaflet website for browsing Greater Bengaluru Authority's 369 wards. Ward directory, ward names, corporation grouping, reservation, and Gazette source metadata are bundled locally in `src/data/wards.json`; the app does not query a ward database/API at runtime.
 
 ## Run locally
 
