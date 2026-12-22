@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { MapContainer, TileLayer, GeoJSON, useMap } from 'react-leaflet';
 import type { Layer, PathOptions } from 'leaflet';
-import { Search, MapPin, Layers, Building2, Users, House, Ruler, Info, X, ChevronRight, Download, FileText } from 'lucide-react';
+import { Search, MapPin, Layers, Building2, Users, House, Ruler, Info, X, ChevronRight, Download, FileText, ExternalLink } from 'lucide-react';
 import wardsData from './data/wards.json';
 import type { Ward } from './types';
 
@@ -93,7 +93,8 @@ function App() {
       layer.bindTooltip(`${numberFromGeo(p)} · ${nameFromGeo(p)}`, { sticky:true });
     }
   };
-  const styleFeature = (feature: GeoFeature): PathOptions => {
+  const styleFeature = (feature: GeoFeature | undefined): PathOptions => {
+    if (!feature) return { color:'#ffffff', weight:1, opacity:1, fillColor:'#7b9a92', fillOpacity:.35 };
     const ward = matchGeoWard(feature);
     const fill = ward ? palette[ward.corporation] : '#7b9a92';
     const isSelected = selected && ward?.id === selected.id;
